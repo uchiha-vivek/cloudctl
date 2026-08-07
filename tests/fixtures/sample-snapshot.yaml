@@ -1,0 +1,81 @@
+metadata:
+  format_version: 1
+  provider: azure
+  subscription_id: sub-1
+  resource_group: rg-prod
+  generated_at: 2024-01-01T00:00:00Z
+  tool_version: 0.1.0
+resources:
+- kind: managed_disk
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Compute/disks/web-1-osdisk
+    name: web-1-osdisk
+    location: eastus
+    tags: {}
+  disk_size_gb: 128
+  sku: Premium_LRS
+  attached_to_vm_id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/web-1
+- kind: network_interface
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/networkInterfaces/web-1-nic
+    name: web-1-nic
+    location: eastus
+    tags: {}
+  subnet_id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/virtualNetworks/vnet-prod/subnets/default
+  public_ip_id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/publicIPAddresses/web-1-ip
+  nsg_id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/networkSecurityGroups/web-1-nsg
+  private_ip: 10.0.0.4
+- kind: network_security_group
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/networkSecurityGroups/web-1-nsg
+    name: web-1-nsg
+    location: eastus
+    tags: {}
+  rules:
+  - name: AllowHttps
+    direction: Inbound
+    access: Allow
+    protocol: Tcp
+    source: Internet
+    destination: '*'
+    destination_port_range: '443'
+    priority: 100
+- kind: public_ip
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/publicIPAddresses/web-1-ip
+    name: web-1-ip
+    location: eastus
+    tags: {}
+  allocation_method: Static
+  ip_address: 20.1.2.3
+- kind: subnet
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/virtualNetworks/vnet-prod/subnets/default
+    name: default
+    location: eastus
+    tags: {}
+  address_prefix: 10.0.0.0/24
+  nsg_id: null
+  vnet_id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/virtualNetworks/vnet-prod
+- kind: virtual_machine
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/web-1
+    name: web-1
+    location: eastus
+    tags: {}
+  vm_size: Standard_D4s_v5
+  os_type: Linux
+  network_interface_ids:
+  - /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/networkInterfaces/web-1-nic
+  managed_identity_ids: []
+  extensions: []
+- kind: virtual_network
+  meta:
+    id: /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/virtualNetworks/vnet-prod
+    name: vnet-prod
+    location: eastus
+    tags: {}
+  address_space:
+  - 10.0.0.0/16
+  subnet_ids:
+  - /subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/virtualNetworks/vnet-prod/subnets/default

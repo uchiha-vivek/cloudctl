@@ -1,0 +1,20 @@
+[package]
+name = "cloudctl-snapshot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Snapshot generation and persistence for cloudctl"
+
+[dependencies]
+cloudctl-core = { workspace = true }
+cloudctl-models = { workspace = true }
+cloudctl-errors = { workspace = true }
+serde_yaml = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+tokio = { workspace = true }
+tempfile = "3.10"

@@ -1,0 +1,17 @@
+[package]
+name = "cloudctl-inventory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Resource discovery, filtering, and grouping for cloudctl"
+
+[dependencies]
+cloudctl-core = { workspace = true }
+cloudctl-models = { workspace = true }
+cloudctl-errors = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+tokio = { workspace = true }

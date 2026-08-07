@@ -1,0 +1,16 @@
+[package]
+name = "cloudctl-testing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Shared test fixtures for cloudctl crates"
+publish = false
+
+[dependencies]
+cloudctl-models = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+serde_yaml = { workspace = true }

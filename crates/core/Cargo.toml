@@ -1,0 +1,15 @@
+[package]
+name = "cloudctl-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Provider-agnostic traits and abstractions shared across cloudctl"
+
+[dependencies]
+cloudctl-errors = { workspace = true }
+cloudctl-models = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }

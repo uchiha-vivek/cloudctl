@@ -1,0 +1,71 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cli",
+    "crates/core",
+    "crates/models",
+    "crates/snapshot",
+    "crates/inventory",
+    "crates/graph",
+    "crates/diff",
+    "crates/providers",
+    "crates/provider-azure",
+    "crates/auth",
+    "crates/output",
+    "crates/config",
+    "crates/errors",
+    "crates/logging",
+    "crates/testing",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["cloudctl contributors"]
+repository = "https://github.com/uchiha-vivek/cloudctl"
+rust-version = "1.78"
+
+[workspace.dependencies]
+# internal crates
+cloudctl-core = { path = "crates/core" }
+cloudctl-models = { path = "crates/models" }
+cloudctl-snapshot = { path = "crates/snapshot" }
+cloudctl-inventory = { path = "crates/inventory" }
+cloudctl-graph = { path = "crates/graph" }
+cloudctl-diff = { path = "crates/diff" }
+cloudctl-providers = { path = "crates/providers" }
+cloudctl-provider-azure = { path = "crates/provider-azure" }
+cloudctl-auth = { path = "crates/auth" }
+cloudctl-output = { path = "crates/output" }
+cloudctl-config = { path = "crates/config" }
+cloudctl-errors = { path = "crates/errors" }
+cloudctl-logging = { path = "crates/logging" }
+cloudctl-testing = { path = "crates/testing" }
+
+# external
+clap = { version = "4.5", features = ["derive", "env"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+thiserror = "1.0"
+anyhow = "1.0"
+tokio = { version = "1.38", features = ["rt-multi-thread", "macros", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+azure_identity = "0.20"
+azure_core = "0.20"
+petgraph = "0.6"
+indicatif = "0.17"
+comfy-table = "7.1"
+insta = { version = "1.39", features = ["yaml"] }
+wiremock = "0.6"
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+url = "2.5"
+futures = "0.3"
+
+[profile.release]
+lto = true
+codegen-units = 1

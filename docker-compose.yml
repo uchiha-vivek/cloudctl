@@ -1,0 +1,17 @@
+services:
+  cloudctl:
+    build: .
+    image: cloudctl:local
+    environment:
+      # Service-principal auth (Azure's default credential chain picks
+      # these up automatically). The container has no `az` CLI, so
+      # interactive `az login` sessions are not available inside it.
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:?set AZURE_TENANT_ID in .env}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:?set AZURE_CLIENT_ID in .env}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:?set AZURE_CLIENT_SECRET in .env}
+      CLOUDCTL_SUBSCRIPTION_ID: ${CLOUDCTL_SUBSCRIPTION_ID:?set CLOUDCTL_SUBSCRIPTION_ID in .env}
+    volumes:
+      - ./snapshots:/snapshots
+    working_dir: /snapshots
+    # Override with `docker compose run cloudctl <command> ...`
+    command: ["version"]

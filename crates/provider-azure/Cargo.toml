@@ -1,0 +1,27 @@
+[package]
+name = "cloudctl-provider-azure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Azure Resource Manager discovery provider for cloudctl"
+
+[dependencies]
+cloudctl-core = { workspace = true }
+cloudctl-models = { workspace = true }
+cloudctl-errors = { workspace = true }
+cloudctl-auth = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+futures = { workspace = true }
+
+[dev-dependencies]
+wiremock = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+chrono = { workspace = true }
+serde_json = { workspace = true }

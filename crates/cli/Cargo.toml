@@ -1,0 +1,28 @@
+[package]
+name = "cloudctl-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "cloudctl command-line interface"
+
+[[bin]]
+name = "cloudctl"
+path = "src/main.rs"
+
+[dependencies]
+cloudctl-core = { workspace = true }
+cloudctl-models = { workspace = true }
+cloudctl-errors = { workspace = true }
+cloudctl-config = { workspace = true }
+cloudctl-logging = { workspace = true }
+cloudctl-providers = { workspace = true }
+cloudctl-snapshot = { workspace = true }
+cloudctl-inventory = { workspace = true }
+cloudctl-diff = { workspace = true }
+cloudctl-graph = { workspace = true }
+cloudctl-output = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }

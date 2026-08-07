@@ -1,0 +1,17 @@
+[package]
+name = "cloudctl-output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Human/JSON/YAML/table rendering for cloudctl"
+
+[dependencies]
+cloudctl-core = { workspace = true }
+cloudctl-models = { workspace = true }
+cloudctl-errors = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+comfy-table = { workspace = true }

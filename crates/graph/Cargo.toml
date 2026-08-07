@@ -1,0 +1,12 @@
+[package]
+name = "cloudctl-graph"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Resource dependency graph construction and DOT/Mermaid export"
+
+[dependencies]
+cloudctl-models = { workspace = true }
+petgraph = { workspace = true }

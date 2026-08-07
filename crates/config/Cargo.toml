@@ -1,0 +1,12 @@
+[package]
+name = "cloudctl-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Runtime configuration resolution for cloudctl"
+
+[dependencies]
+cloudctl-core = { workspace = true }
+cloudctl-errors = { workspace = true }
