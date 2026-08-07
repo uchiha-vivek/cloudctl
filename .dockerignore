@@ -1,0 +1,32 @@
+# Secrets — never copy into a build layer. The container receives
+# credentials via environment variables (see docker-compose.yml).
+.env
+.env.*
+!.env.example
+
+# Build artifacts — rebuilt inside the image, and copying the host's
+# target/ dir costs ~17s per build for nothing.
+/target
+
+# Version control and local tooling
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# Host-side outputs, mounted as a volume at runtime rather than copied
+/snapshots
+/tmp
+
+# Docs and packaging that never affect the build
+*.md
+!README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Editor and OS noise
+**/*.rs.bk
+*.snap.new
+.DS_Store
