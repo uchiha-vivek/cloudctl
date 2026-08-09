@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use cloudctl_models::{GraphEdge, GraphExport, GraphNode, Resource};
+use cloudctl_models::{canonical_id, GraphEdge, GraphExport, GraphNode, Resource};
 use petgraph::graph::{DiGraph, NodeIndex};
 
 /// Construct the dependency graph for a set of resources.
@@ -14,7 +14,7 @@ use petgraph::graph::{DiGraph, NodeIndex};
 /// sorted so the export is deterministic regardless of input order.
 pub fn build_graph(resources: &[Resource]) -> GraphExport {
     let mut graph = DiGraph::<GraphNode, String>::new();
-    let mut index_by_id: HashMap<&str, NodeIndex> = HashMap::new();
+    let mut index_by_id: HashMap<String, NodeIndex> = HashMap::new();
 
     for resource in resources {
         let meta = resource.meta();
@@ -23,7 +23,7 @@ pub fn build_graph(resources: &[Resource]) -> GraphExport {
             label: meta.name.clone(),
             kind: resource.kind().to_string(),
         });
-        index_by_id.insert(meta.id.as_str(), index);
+        index_by_id.insert(canonical_id(&meta.id), index);
     }
 
     for resource in resources {
@@ -31,7 +31,7 @@ pub fn build_graph(resources: &[Resource]) -> GraphExport {
     }
 
     let mut nodes: Vec<GraphNode> = graph.node_weights().cloned().collect();
-    nodes.sort_by(|a, b| a.id.cmp(&b.id));
+    nodes.sort_by(|a, b| canonical_id(&a.id).cmp(&canonical_id(&b.id)));
 
     let mut edges: Vec<GraphEdge> = graph
         .edge_indices()
@@ -44,26 +44,35 @@ pub fn build_graph(resources: &[Resource]) -> GraphExport {
             }
         })
         .collect();
-    edges.sort_by(|a, b| (&a.from, &a.to, &a.relationship).cmp(&(&b.from, &b.to, &b.relationship)));
+    edges.sort_by(|a, b| {
+        (canonical_id(&a.from), canonical_id(&a.to), &a.relationship).cmp(&(
+            canonical_id(&b.from),
+            canonical_id(&b.to),
+            &b.relationship,
+        ))
+    });
 
     GraphExport { nodes, edges }
 }
 
 fn add_edge(
     graph: &mut DiGraph<GraphNode, String>,
-    index_by_id: &HashMap<&str, NodeIndex>,
+    index_by_id: &HashMap<String, NodeIndex>,
     from: &str,
     to: &str,
     relationship: &str,
 ) {
-    if let (Some(&from_index), Some(&to_index)) = (index_by_id.get(from), index_by_id.get(to)) {
+    if let (Some(&from_index), Some(&to_index)) = (
+        index_by_id.get(&canonical_id(from)),
+        index_by_id.get(&canonical_id(to)),
+    ) {
         graph.add_edge(from_index, to_index, relationship.to_string());
     }
 }
 
 fn add_dependency_edges(
     graph: &mut DiGraph<GraphNode, String>,
-    index_by_id: &HashMap<&str, NodeIndex>,
+    index_by_id: &HashMap<String, NodeIndex>,
     resource: &Resource,
 ) {
     match resource {

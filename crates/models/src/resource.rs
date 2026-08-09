@@ -12,6 +12,19 @@ use serde::{Deserialize, Serialize};
 /// serialized snapshots never depend on hash-map iteration order.
 pub type Tags = BTreeMap<String, String>;
 
+/// Canonical form of a provider resourceId,for use as map key or whenever two Id's are compared for the identity
+///
+/// Azure ARM resources are case-insensitvie , and ARM is not consistent
+/// about the casing it returns - the same resource may come back as
+/// `/resourcegroups/` from one endpoint  and `/resourceGroups/` from another
+/// the raw id is still vebratim in [`ResourceMeta::id`] for display, so nothing user-visible changes
+///
+/// ASCII only lowercasing: ARM ID's are ASCII, and this avoids
+/// locale-dependent Unicode casing suprises
+pub fn canonical_id(id: &str) -> String {
+    id.trim_end_matches('/').to_ascii_lowercase()
+}
+
 /// Fields shared by every resource type, regardless of provider or kind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceMeta {
@@ -173,7 +186,7 @@ impl Resource {
 
     /// Key used to produce a stable, deterministic ordering of resources
     /// within a snapshot: sort by kind first, then by resource ID.
-    pub fn sort_key(&self) -> (&'static str, &str) {
-        (self.kind(), self.meta().id.as_str())
+    pub fn sort_key(&self) -> (&'static str, String) {
+        (self.kind(), canonical_id(&self.meta().id))
     }
 }

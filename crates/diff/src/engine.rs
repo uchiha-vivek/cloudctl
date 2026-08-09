@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use cloudctl_models::{ChangeKind, DiffResult, Resource, ResourceDiff};
+use cloudctl_models::{canonical_id, ChangeKind, DiffResult, Resource, ResourceDiff};
 
 use crate::fields::diff_resource;
 
@@ -14,10 +14,14 @@ use crate::fields::diff_resource;
 /// kind changed is reported as removed + added rather than modified,
 /// since there is no meaningful field-level comparison across kinds.
 pub fn diff_resources(previous: &[Resource], current: &[Resource]) -> DiffResult {
-    let previous_by_id: BTreeMap<&str, &Resource> =
-        previous.iter().map(|r| (r.meta().id.as_str(), r)).collect();
-    let current_by_id: BTreeMap<&str, &Resource> =
-        current.iter().map(|r| (r.meta().id.as_str(), r)).collect();
+    let previous_by_id: BTreeMap<String, &Resource> = previous
+        .iter()
+        .map(|r| (canonical_id(&r.meta().id), r))
+        .collect();
+    let current_by_id: BTreeMap<String, &Resource> = current
+        .iter()
+        .map(|r| (canonical_id(&r.meta().id), r))
+        .collect();
 
     let mut entries = Vec::new();
 
@@ -44,7 +48,8 @@ pub fn diff_resources(previous: &[Resource], current: &[Resource]) -> DiffResult
     }
 
     entries.sort_by(|a, b| {
-        (a.kind.as_str(), a.resource_id.as_str()).cmp(&(b.kind.as_str(), b.resource_id.as_str()))
+        (a.kind.as_str(), canonical_id(&a.resource_id))
+            .cmp(&(b.kind.as_str(), canonical_id(&b.resource_id)))
     });
 
     DiffResult { entries }

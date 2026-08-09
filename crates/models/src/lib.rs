@@ -12,7 +12,8 @@ mod snapshot;
 pub use diff::{ChangeKind, DiffResult, FieldChange, ResourceDiff};
 pub use graph::{GraphEdge, GraphExport, GraphNode};
 pub use resource::{
-    ManagedDisk, ManagedIdentity, NetworkInterface, NetworkSecurityGroup, PublicIp, Resource,
-    ResourceMeta, SecurityRule, Subnet, Tags, VirtualMachine, VirtualNetwork, VmExtension,
+    canonical_id, ManagedDisk, ManagedIdentity, NetworkInterface, NetworkSecurityGroup, PublicIp,
+    Resource, ResourceMeta, SecurityRule, Subnet, Tags, VirtualMachine, VirtualNetwork,
+    VmExtension,
 };
 pub use snapshot::{Snapshot, SnapshotMetadata, SNAPSHOT_FORMAT_VERSION};

@@ -80,4 +80,38 @@ mod tests {
             .collect();
         assert_eq!(ids, vec!["vm-a", "vm-b"]);
     }
+
+    #[test]
+    fn resource_id_casing_change_is_not_a_replacement() {
+        let diff = diff_resources(
+            &[vm(
+                "/subscriptions/s/resourceGroups/rg/vm-1",
+                "Standard_D4s_v5",
+            )],
+            &[vm(
+                "/subscriptions/s/resourcegroups/rg/vm-1",
+                "Standard_D4s_v5",
+            )],
+        );
+        assert!(
+            diff.is_empty(),
+            "casing-only ID change should be a no-op: {diff:?}"
+        );
+    }
+
+    #[test]
+    fn casing_change_still_reports_real_field_changes() {
+        let diff = diff_resources(
+            &[vm(
+                "/subscriptions/s/resourceGroups/rg/vm-1",
+                "Standard_D4s_v5",
+            )],
+            &[vm(
+                "/subscriptions/s/resourcegroups/rg/vm-1",
+                "Standard_D8s_v5",
+            )],
+        );
+        assert_eq!(diff.entries.len(), 1);
+        assert_eq!(diff.entries[0].change, ChangeKind::Modified);
+    }
 }
