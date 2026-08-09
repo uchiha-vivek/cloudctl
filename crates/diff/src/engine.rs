@@ -14,10 +14,17 @@ use crate::fields::diff_resource;
 /// kind changed is reported as removed + added rather than modified,
 /// since there is no meaningful field-level comparison across kinds.
 pub fn diff_resources(previous: &[Resource], current: &[Resource]) -> DiffResult {
-    let previous_by_id: BTreeMap<&str, &Resource> =
-        previous.iter().map(|r| (r.meta().id.as_str(), r)).collect();
-    let current_by_id: BTreeMap<&str, &Resource> =
-        current.iter().map(|r| (r.meta().id.as_str(), r)).collect();
+    // ARM resource IDs are case-insensitive. Keep the original spelling in
+    // the resource so output remains faithful to the provider/snapshot, but
+    // use a canonical key when matching resources across snapshots.
+    let previous_by_id: BTreeMap<String, &Resource> = previous
+        .iter()
+        .map(|r| (canonical_id(r.meta().id.as_str()), r))
+        .collect();
+    let current_by_id: BTreeMap<String, &Resource> = current
+        .iter()
+        .map(|r| (canonical_id(r.meta().id.as_str()), r))
+        .collect();
 
     let mut entries = Vec::new();
 
@@ -48,6 +55,10 @@ pub fn diff_resources(previous: &[Resource], current: &[Resource]) -> DiffResult
     });
 
     DiffResult { entries }
+}
+
+fn canonical_id(id: &str) -> String {
+    id.to_ascii_lowercase()
 }
 
 fn entry(

@@ -60,6 +60,41 @@ mod tests {
     }
 
     #[test]
+    fn resource_ids_match_case_insensitively() {
+        let previous = vm(
+            "/subscriptions/ABC/resourceGroups/RG/providers/Microsoft.Compute/virtualMachines/vm-1",
+            "Standard_D4s_v5",
+        );
+        let current = vm(
+            "/subscriptions/abc/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm-1",
+            "Standard_D4s_v5",
+        );
+
+        let diff = diff_resources(&[previous], &[current]);
+
+        assert!(diff.is_empty());
+    }
+
+    #[test]
+    fn case_only_resource_id_change_does_not_hide_field_changes() {
+        let previous = vm(
+            "/subscriptions/ABC/resourceGroups/RG/providers/Microsoft.Compute/virtualMachines/vm-1",
+            "Standard_D4s_v5",
+        );
+        let current = vm(
+            "/subscriptions/abc/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm-1",
+            "Standard_D8s_v5",
+        );
+
+        let current_id = current.meta().id.clone();
+        let diff = diff_resources(&[previous], &[current]);
+
+        assert_eq!(diff.entries.len(), 1);
+        assert_eq!(diff.entries[0].change, ChangeKind::Modified);
+        assert_eq!(diff.entries[0].resource_id, current_id);
+    }
+
+    #[test]
     fn identical_resources_produce_no_diff() {
         let diff = diff_resources(
             &[vm("vm-1", "Standard_D4s_v5")],
