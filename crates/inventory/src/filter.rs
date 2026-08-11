@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use cloudctl_models::Resource;
+use cloudctl_models::{canonical_id, Resource};
 
 /// Criteria for narrowing an inventory listing. All set fields must match
 /// (logical AND); an unset field matches everything.
@@ -61,7 +61,7 @@ pub fn group_by_kind(resources: &[Resource]) -> BTreeMap<&'static str, Vec<Resou
             .push(resource.clone());
     }
     for group in groups.values_mut() {
-        group.sort_by(|a, b| a.meta().id.cmp(&b.meta().id));
+        group.sort_by(|a, b| canonical_id(&a.meta().id).cmp(&canonical_id(&b.meta().id)));
     }
     groups
 }
@@ -83,7 +83,7 @@ mod tests {
             os_type: "Linux".into(),
             network_interface_ids: vec![],
             managed_identity_ids: vec![],
-            extensions: vec![],
+            extensions: None,
         })
     }
 

@@ -9,7 +9,7 @@ pub async fn run(
     resource_group: Option<String>,
     export: Option<String>,
     config: &Config,
-) -> CloudctlResult<()> {
+) -> CloudctlResult<bool> {
     let subscription_id = config.require_subscription_id()?.to_string();
     let provider = cloudctl_providers::create_provider("azure")?;
     let scope = match resource_group {
@@ -17,8 +17,9 @@ pub async fn run(
         None => DiscoveryScope::subscription(subscription_id),
     };
 
-    let resources = cloudctl_inventory::discover_inventory(provider.as_ref(), &scope).await?;
-    let graph = cloudctl_graph::build_graph(&resources);
+    let discovery = cloudctl_inventory::discover_inventory(provider.as_ref(), &scope).await?;
+    let partial = crate::handlers::report_partial(&discovery, config.strict)?;
+    let graph = cloudctl_graph::build_graph(&discovery.resources);
 
     match export.as_deref() {
         Some("dot") => println!("{}", cloudctl_graph::to_dot(&graph)),
@@ -34,5 +35,5 @@ pub async fn run(
         }
     }
 
-    Ok(())
+    Ok(partial)
 }

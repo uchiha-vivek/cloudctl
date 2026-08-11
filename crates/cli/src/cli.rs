@@ -36,6 +36,11 @@ pub struct Cli {
     /// Enable debug-level logging.
     #[arg(long, global = true)]
     pub debug: bool,
+
+    /// Fail instead of reporting partial results when one or more resource
+    /// types could not be read (e.g. missing permissions on a namespace).
+    #[arg(long, global = true)]
+    pub strict: bool,
 }
 
 impl Cli {

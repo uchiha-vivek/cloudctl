@@ -82,7 +82,7 @@ mod tests {
             os_type: "Linux".into(),
             network_interface_ids: vec![],
             managed_identity_ids: vec![],
-            extensions: vec![],
+            extensions: None,
         })]
     }
 

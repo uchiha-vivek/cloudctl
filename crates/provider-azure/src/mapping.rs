@@ -27,7 +27,14 @@ fn meta(
 }
 
 /// Map a VM DTO plus its already-fetched extensions into a [`Resource::VirtualMachine`].
-pub fn map_virtual_machine(dto: VirtualMachineDto, extensions: Vec<VmExtensionDto>) -> Resource {
+///
+/// `extensions` is `None` when the extensions endpoint could not be read for
+/// this VM; that unknown-ness is preserved rather than flattened to an empty
+/// list, so the diff engine can skip the field instead of reporting removals.
+pub fn map_virtual_machine(
+    dto: VirtualMachineDto,
+    extensions: Option<Vec<VmExtensionDto>>,
+) -> Resource {
     let properties = dto.properties.unwrap_or_default();
     let vm_size = properties
         .hardware_profile
@@ -48,18 +55,19 @@ pub fn map_virtual_machine(dto: VirtualMachineDto, extensions: Vec<VmExtensionDt
         .map(|identity| identity.user_assigned_identities.into_keys().collect())
         .unwrap_or_default();
 
-    let extensions = extensions
-        .into_iter()
-        .map(|e| {
-            let props = e.properties.unwrap_or_default();
-            VmExtension {
-                name: e.name,
-                extension_type: props.extension_type.unwrap_or_default(),
-                publisher: props.publisher.unwrap_or_default(),
-                type_handler_version: props.type_handler_version.unwrap_or_default(),
-            }
-        })
-        .collect();
+    let extensions = extensions.map(|dtos| {
+        dtos.into_iter()
+            .map(|e| {
+                let props = e.properties.unwrap_or_default();
+                VmExtension {
+                    name: e.name,
+                    extension_type: props.extension_type.unwrap_or_default(),
+                    publisher: props.publisher.unwrap_or_default(),
+                    type_handler_version: props.type_handler_version.unwrap_or_default(),
+                }
+            })
+            .collect()
+    });
 
     Resource::VirtualMachine(VirtualMachine {
         meta: meta(dto.id, dto.name, dto.location, dto.tags),

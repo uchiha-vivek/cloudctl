@@ -21,6 +21,9 @@ pub struct Config {
     pub verbose: bool,
     /// Enable debug-level logging.
     pub debug: bool,
+    /// Fail the command when discovery could not enumerate every namespace,
+    /// instead of reporting partial results.
+    pub strict: bool,
 }
 
 impl Config {
@@ -31,6 +34,7 @@ impl Config {
         cli_output_format: Option<String>,
         verbose: bool,
         debug: bool,
+        strict: bool,
     ) -> CloudctlResult<Self> {
         let subscription_id = cli_subscription_id.or_else(|| {
             SUBSCRIPTION_ID_ENV_VARS
@@ -48,6 +52,7 @@ impl Config {
             output_format,
             verbose,
             debug,
+            strict,
         })
     }
 
@@ -69,14 +74,15 @@ mod tests {
     #[test]
     fn cli_value_takes_precedence_over_env() {
         std::env::set_var("CLOUDCTL_SUBSCRIPTION_ID", "from-env");
-        let config = Config::resolve(Some("from-cli".to_string()), None, false, false).unwrap();
+        let config =
+            Config::resolve(Some("from-cli".to_string()), None, false, false, false).unwrap();
         assert_eq!(config.subscription_id.as_deref(), Some("from-cli"));
         std::env::remove_var("CLOUDCTL_SUBSCRIPTION_ID");
     }
 
     #[test]
     fn invalid_output_format_is_rejected() {
-        let err = Config::resolve(None, Some("xml".to_string()), false, false).unwrap_err();
+        let err = Config::resolve(None, Some("xml".to_string()), false, false, false).unwrap_err();
         assert!(err.to_string().contains("xml"));
     }
 }

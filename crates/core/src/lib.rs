@@ -13,7 +13,7 @@ mod repository;
 mod scope;
 
 pub use credential::{AccessToken, CredentialProvider};
-pub use provider::Provider;
+pub use provider::{Discovery, DiscoveryFailure, Provider};
 pub use renderer::{OutputFormat, Renderer};
 pub use repository::SnapshotRepository;
 pub use scope::DiscoveryScope;

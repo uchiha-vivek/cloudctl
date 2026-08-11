@@ -1,9 +1,9 @@
 //! One fetch-and-map function per ARM resource type.
 
 use cloudctl_core::DiscoveryScope;
-use cloudctl_errors::CloudctlResult;
+use cloudctl_errors::{CloudctlError, CloudctlResult};
 use cloudctl_models::Resource;
-use futures::future::try_join_all;
+use futures::future::join_all;
 
 use crate::client::ArmClient;
 use crate::dto::compute::{ManagedDiskDto, VirtualMachineDto, VmExtensionDto};
@@ -40,11 +40,32 @@ pub async fn discover_virtual_machines(
     );
     let vms: Vec<VirtualMachineDto> = client.list_paginated(&path).await?;
 
-    let with_extensions = try_join_all(vms.into_iter().map(|vm| async {
-        let extensions = discover_vm_extensions(client, &vm.id).await?;
-        Ok::<_, cloudctl_errors::CloudctlError>(mapping::map_virtual_machine(vm, extensions))
+    // `join_all`, not `try_join_all`: one VM's extensions failing must not
+    // discard every other VM. This is also a race — a VM can be deleted
+    // between the list call above and its extensions fetch below.
+    let with_extensions = join_all(vms.into_iter().map(|vm| async {
+        let vm_id = vm.id.clone();
+        match discover_vm_extensions(client, &vm_id).await {
+            Ok(extensions) => Some(mapping::map_virtual_machine(vm, Some(extensions))),
+            // 404: the VM was deleted mid-scan. It genuinely no longer
+            // exists, so omitting it is the correct answer, not a gap.
+            Err(CloudctlError::NotFound(_)) => {
+                tracing::debug!(vm = %vm_id, "vm disappeared mid-scan, omitting");
+                None
+            }
+            // Anything else (403, transport): keep the VM, but mark its
+            // extensions unknown rather than empty — an empty list would
+            // diff as "all extensions removed".
+            Err(error) => {
+                tracing::warn!(vm = %vm_id, %error, "vm extensions unreadable");
+                Some(mapping::map_virtual_machine(vm, None))
+            }
+        }
     }))
-    .await?;
+    .await
+    .into_iter()
+    .flatten()
+    .collect();
 
     Ok(with_extensions)
 }

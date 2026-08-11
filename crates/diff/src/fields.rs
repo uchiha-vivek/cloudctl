@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use cloudctl_models::{FieldChange, Resource, ResourceMeta};
+use cloudctl_models::{canonical_id, FieldChange, Resource, ResourceMeta};
 
 fn push(changes: &mut Vec<FieldChange>, field: &str, old: Option<String>, new: Option<String>) {
     if old != new {
@@ -38,6 +38,32 @@ fn diff_string_list(changes: &mut Vec<FieldChange>, field: &str, old: &[String],
     }
 }
 
+/// Like [`push`], but for fields holding a provider resource ID: compares
+/// canonically, reports the raw values.
+fn push_id(changes: &mut Vec<FieldChange>, field: &str, old: Option<String>, new: Option<String>) {
+    let unchanged = match (&old, &new) {
+        (Some(o), Some(n)) => canonical_id(o) == canonical_id(n),
+        (None, None) => true,
+        _ => false,
+    };
+    if !unchanged {
+        changes.push(FieldChange {
+            field: field.to_string(),
+            old_value: old,
+            new_value: new,
+        });
+    }
+}
+
+/// Like [`diff_string_list`], but membership is compared canonically.
+fn diff_id_list(changes: &mut Vec<FieldChange>, field: &str, old: &[String], new: &[String]) {
+    let old_set: BTreeSet<String> = old.iter().map(|s| canonical_id(s)).collect();
+    let new_set: BTreeSet<String> = new.iter().map(|s| canonical_id(s)).collect();
+    if old_set != new_set {
+        push(changes, field, Some(old.join(",")), Some(new.join(",")));
+    }
+}
+
 /// Compare two resources believed to represent the same underlying
 /// resource ID. Returns an empty vec if the same-kind resources are
 /// semantically identical.
@@ -62,30 +88,35 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
                 Some(o.os_type.clone()),
                 Some(n.os_type.clone()),
             );
-            diff_string_list(
+            diff_id_list(
                 &mut changes,
                 "network_interface_ids",
                 &o.network_interface_ids,
                 &n.network_interface_ids,
             );
-            diff_string_list(
+            diff_id_list(
                 &mut changes,
                 "managed_identity_ids",
                 &o.managed_identity_ids,
                 &n.managed_identity_ids,
             );
-            let old_ext: BTreeSet<&String> = o.extensions.iter().map(|e| &e.name).collect();
-            let new_ext: BTreeSet<&String> = n.extensions.iter().map(|e| &e.name).collect();
-            if old_ext != new_ext {
-                let join = |set: &BTreeSet<&String>| {
-                    set.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
-                };
-                push(
-                    &mut changes,
-                    "extensions",
-                    Some(join(&old_ext)),
-                    Some(join(&new_ext)),
-                );
+            // Only comparable when both sides are known. `None` means the
+            // extensions endpoint was unreadable, and treating that as an
+            // empty list would report every extension as removed.
+            if let (Some(old_exts), Some(new_exts)) = (&o.extensions, &n.extensions) {
+                let old_ext: BTreeSet<&String> = old_exts.iter().map(|e| &e.name).collect();
+                let new_ext: BTreeSet<&String> = new_exts.iter().map(|e| &e.name).collect();
+                if old_ext != new_ext {
+                    let join = |set: &BTreeSet<&String>| {
+                        set.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
+                    };
+                    push(
+                        &mut changes,
+                        "extensions",
+                        Some(join(&old_ext)),
+                        Some(join(&new_ext)),
+                    );
+                }
             }
         }
         (Resource::ManagedDisk(o), Resource::ManagedDisk(n)) => {
@@ -102,7 +133,7 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
                 Some(o.sku.clone()),
                 Some(n.sku.clone()),
             );
-            push(
+            push_id(
                 &mut changes,
                 "attached_to_vm_id",
                 o.attached_to_vm_id.clone(),
@@ -111,19 +142,19 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
         }
         (Resource::NetworkInterface(o), Resource::NetworkInterface(n)) => {
             diff_tags(&mut changes, &o.meta, &n.meta);
-            push(
+            push_id(
                 &mut changes,
                 "subnet_id",
                 o.subnet_id.clone(),
                 n.subnet_id.clone(),
             );
-            push(
+            push_id(
                 &mut changes,
                 "public_ip_id",
                 o.public_ip_id.clone(),
                 n.public_ip_id.clone(),
             );
-            push(&mut changes, "nsg_id", o.nsg_id.clone(), n.nsg_id.clone());
+            push_id(&mut changes, "nsg_id", o.nsg_id.clone(), n.nsg_id.clone());
             push(
                 &mut changes,
                 "private_ip",
@@ -205,7 +236,7 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
                 &o.address_space,
                 &n.address_space,
             );
-            diff_string_list(&mut changes, "subnet_ids", &o.subnet_ids, &n.subnet_ids);
+            diff_id_list(&mut changes, "subnet_ids", &o.subnet_ids, &n.subnet_ids);
         }
         (Resource::Subnet(o), Resource::Subnet(n)) => {
             diff_tags(&mut changes, &o.meta, &n.meta);
@@ -215,7 +246,7 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
                 Some(o.address_prefix.clone()),
                 Some(n.address_prefix.clone()),
             );
-            push(&mut changes, "nsg_id", o.nsg_id.clone(), n.nsg_id.clone());
+            push_id(&mut changes, "nsg_id", o.nsg_id.clone(), n.nsg_id.clone());
         }
         (Resource::ManagedIdentity(o), Resource::ManagedIdentity(n)) => {
             diff_tags(&mut changes, &o.meta, &n.meta);
@@ -225,7 +256,7 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
                 Some(o.identity_type.clone()),
                 Some(n.identity_type.clone()),
             );
-            push(
+            push_id(
                 &mut changes,
                 "principal_id",
                 o.principal_id.clone(),

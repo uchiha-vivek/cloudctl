@@ -19,6 +19,7 @@ async fn main() {
         cli.output_format(),
         cli.verbose,
         cli.debug,
+        cli.strict,
     ) {
         Ok(config) => config,
         Err(err) => {
@@ -48,12 +49,19 @@ async fn main() {
         } => handlers::graph::run(resource_group, export, &config).await,
         Command::Version => {
             handlers::version::run();
-            Ok(())
+            Ok(false)
         }
     };
 
-    if let Err(err) = result {
-        eprintln!("error: {err}");
-        std::process::exit(1);
+    match result {
+        Err(err) => {
+            eprintln!("error: {err}");
+            std::process::exit(1);
+        }
+        // Partial results: the command produced useful output, but some
+        // resource types could not be read. Distinct code so CI can tell it
+        // apart from both a clean run and a hard failure.
+        Ok(true) => std::process::exit(2),
+        Ok(false) => {}
     }
 }

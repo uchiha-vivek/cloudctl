@@ -49,6 +49,12 @@ pub struct ResourceDiff {
 pub struct DiffResult {
     /// Every detected change, in deterministic (kind, then ID) order.
     pub entries: Vec<ResourceDiff>,
+    /// Kinds where removal detection was suppressed because either the
+    /// stored snapshot or the live scan could not fully enumerate them.
+    /// Renderers surface these so a partial scan is never mistaken for a
+    /// clean one.
+    #[serde(default)]
+    pub incomplete_kinds: Vec<String>,
 }
 
 impl DiffResult {

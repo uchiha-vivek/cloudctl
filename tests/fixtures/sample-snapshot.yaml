@@ -1,10 +1,11 @@
 metadata:
-  format_version: 1
+  format_version: 2
   provider: azure
   subscription_id: sub-1
   resource_group: rg-prod
   generated_at: 2024-01-01T00:00:00Z
   tool_version: 0.1.0
+  incomplete_kinds: []
 resources:
 - kind: managed_disk
   meta:
