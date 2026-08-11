@@ -38,7 +38,7 @@ pub fn simple_vm_resources() -> Vec<Resource> {
                 "/subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Network/networkInterfaces/web-1-nic".to_string(),
             ],
             managed_identity_ids: vec![],
-            extensions: vec![],
+            extensions: Some(vec![]),
         }),
         Resource::ManagedDisk(ManagedDisk {
             meta: meta(
@@ -124,6 +124,7 @@ pub fn simple_vm_snapshot() -> Snapshot {
             resource_group: "rg-prod".to_string(),
             generated_at: fixed_timestamp(),
             tool_version: "0.1.0".to_string(),
+            incomplete_kinds: Vec::new(),
         },
         simple_vm_resources(),
     )

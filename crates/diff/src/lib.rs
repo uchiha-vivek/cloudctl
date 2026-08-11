@@ -27,22 +27,66 @@ mod tests {
             os_type: "Linux".into(),
             network_interface_ids: vec![],
             managed_identity_ids: vec![],
-            extensions: vec![],
+            extensions: None,
         })
     }
 
     #[test]
     fn detects_added_resource() {
-        let diff = diff_resources(&[], &[vm("vm-1", "Standard_D4s_v5")]);
+        let diff = diff_resources(&[], &[vm("vm-1", "Standard_D4s_v5")], &[]);
         assert_eq!(diff.entries.len(), 1);
         assert_eq!(diff.entries[0].change, ChangeKind::Added);
     }
 
     #[test]
     fn detects_removed_resource() {
-        let diff = diff_resources(&[vm("vm-1", "Standard_D4s_v5")], &[]);
+        let diff = diff_resources(&[vm("vm-1", "Standard_D4s_v5")], &[], &[]);
         assert_eq!(diff.entries.len(), 1);
         assert_eq!(diff.entries[0].change, ChangeKind::Removed);
+    }
+
+    /// A namespace we could not read must never render as deletions:
+    /// that is the failure mode partial discovery would otherwise create.
+    #[test]
+    fn incomplete_kind_does_not_report_removals() {
+        let previous = vec![vm("vm-1", "Standard_D4s_v5"), vm("vm-2", "Standard_D4s_v5")];
+        let diff = diff_resources(&previous, &[], &["virtual_machine".to_string()]);
+        assert_eq!(
+            diff.count(ChangeKind::Removed),
+            0,
+            "unreadable kind must not be reported as deleted: {diff:?}"
+        );
+        assert_eq!(diff.incomplete_kinds, vec!["virtual_machine".to_string()]);
+    }
+
+    /// The suppression above is scoped to the named kinds, not a blanket
+    /// disable of removal detection.
+    #[test]
+    fn removals_still_reported_for_complete_kinds() {
+        let previous = vec![vm("vm-1", "Standard_D4s_v5"), vm("vm-2", "Standard_D4s_v5")];
+        let diff = diff_resources(&previous, &[], &["managed_disk".to_string()]);
+        assert_eq!(diff.count(ChangeKind::Removed), 2);
+    }
+
+    #[test]
+    fn unreadable_extensions_are_not_reported_as_a_change() {
+        let mut known = vm("vm-1", "Standard_D4s_v5");
+        if let Resource::VirtualMachine(v) = &mut known {
+            v.extensions = Some(vec![cloudctl_models::VmExtension {
+                name: "CustomScript".into(),
+                extension_type: "CustomScriptExtension".into(),
+                publisher: "Microsoft.Compute".into(),
+                type_handler_version: "1.10".into(),
+            }]);
+        }
+        // Same VM, but this run could not read its extensions.
+        let unknown = vm("vm-1", "Standard_D4s_v5");
+
+        let diff = diff_resources(&[known], &[unknown], &[]);
+        assert!(
+            diff.is_empty(),
+            "unknown extensions must not diff as removed: {diff:?}"
+        );
     }
 
     #[test]
@@ -50,6 +94,7 @@ mod tests {
         let diff = diff_resources(
             &[vm("vm-1", "Standard_D4s_v5")],
             &[vm("vm-1", "Standard_D8s_v5")],
+            &[],
         );
         assert_eq!(diff.entries.len(), 1);
         assert_eq!(diff.entries[0].change, ChangeKind::Modified);
@@ -64,6 +109,7 @@ mod tests {
         let diff = diff_resources(
             &[vm("vm-1", "Standard_D4s_v5")],
             &[vm("vm-1", "Standard_D4s_v5")],
+            &[],
         );
         assert!(diff.is_empty());
     }
@@ -72,7 +118,7 @@ mod tests {
     fn output_is_sorted_deterministically() {
         let previous = vec![vm("vm-b", "size"), vm("vm-a", "size")];
         let current = vec![vm("vm-b", "changed"), vm("vm-a", "changed")];
-        let diff = diff_resources(&previous, &current);
+        let diff = diff_resources(&previous, &current, &[]);
         let ids: Vec<&str> = diff
             .entries
             .iter()
@@ -92,6 +138,7 @@ mod tests {
                 "/subscriptions/s/resourcegroups/rg/vm-1",
                 "Standard_D4s_v5",
             )],
+            &[],
         );
         assert!(
             diff.is_empty(),
@@ -110,6 +157,7 @@ mod tests {
                 "/subscriptions/s/resourcegroups/rg/vm-1",
                 "Standard_D8s_v5",
             )],
+            &[],
         );
         assert_eq!(diff.entries.len(), 1);
         assert_eq!(diff.entries[0].change, ChangeKind::Modified);

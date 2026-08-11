@@ -17,7 +17,7 @@ pub async fn generate_snapshot(
     tool_version: &str,
     generated_at: DateTime<Utc>,
 ) -> CloudctlResult<Snapshot> {
-    let resources = provider.discover(scope).await?;
+    let discovery = provider.discover(scope).await?;
 
     let metadata = SnapshotMetadata {
         format_version: SNAPSHOT_FORMAT_VERSION,
@@ -26,15 +26,20 @@ pub async fn generate_snapshot(
         resource_group: scope.resource_group.clone().unwrap_or_default(),
         generated_at,
         tool_version: tool_version.to_string(),
+        // Persisted, not just warned about: a snapshot that silently omits a
+        // kind would make every future `diff` against it report phantom
+        // additions once the permission is granted.
+        incomplete_kinds: discovery.incomplete_kinds(),
     };
 
-    Ok(Snapshot::new(metadata, resources))
+    Ok(Snapshot::new(metadata, discovery.resources))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use async_trait::async_trait;
+    use cloudctl_core::Discovery;
     use cloudctl_models::{Resource, ResourceMeta, VirtualMachine};
 
     struct FakeProvider;
@@ -45,20 +50,22 @@ mod tests {
             "fake"
         }
 
-        async fn discover(&self, _scope: &DiscoveryScope) -> CloudctlResult<Vec<Resource>> {
-            Ok(vec![Resource::VirtualMachine(VirtualMachine {
-                meta: ResourceMeta {
-                    id: "vm-1".into(),
-                    name: "web-1".into(),
-                    location: "eastus".into(),
-                    tags: Default::default(),
+        async fn discover(&self, _scope: &DiscoveryScope) -> CloudctlResult<Discovery> {
+            Ok(Discovery::complete(vec![Resource::VirtualMachine(
+                VirtualMachine {
+                    meta: ResourceMeta {
+                        id: "vm-1".into(),
+                        name: "web-1".into(),
+                        location: "eastus".into(),
+                        tags: Default::default(),
+                    },
+                    vm_size: "Standard_D4s_v5".into(),
+                    os_type: "Linux".into(),
+                    network_interface_ids: vec![],
+                    managed_identity_ids: vec![],
+                    extensions: None,
                 },
-                vm_size: "Standard_D4s_v5".into(),
-                os_type: "Linux".into(),
-                network_interface_ids: vec![],
-                managed_identity_ids: vec![],
-                extensions: vec![],
-            })])
+            )]))
         }
     }
 

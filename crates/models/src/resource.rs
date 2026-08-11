@@ -57,8 +57,9 @@ pub struct VirtualMachine {
     pub network_interface_ids: Vec<String>,
     #[serde(default)]
     pub managed_identity_ids: Vec<String>,
+    /// `None` = extensions were not readable this run (403/ Forbidden error)
     #[serde(default)]
-    pub extensions: Vec<VmExtension>,
+    pub extensions: Option<Vec<VmExtension>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

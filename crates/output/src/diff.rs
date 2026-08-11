@@ -21,11 +21,24 @@ impl Renderer<DiffResult> for DiffRenderer {
 }
 
 fn render_human(diff: &DiffResult) -> String {
-    if diff.is_empty() {
-        return "No drift detected — snapshot matches current environment.".to_string();
+    let mut out = String::new();
+
+    // Lead with the gaps: "no drift" over a partial scan is not the same
+    // claim as "no drift", and the reader has to be able to tell.
+    for kind in &diff.incomplete_kinds {
+        out.push_str(&format!(
+            "! {kind}: not fully readable — deletions were not checked for this kind\n"
+        ));
+    }
+    if !diff.incomplete_kinds.is_empty() {
+        out.push('\n');
     }
 
-    let mut out = String::new();
+    if diff.is_empty() {
+        out.push_str("No drift detected — snapshot matches current environment.");
+        return out;
+    }
+
     for entry in &diff.entries {
         out.push_str(&format!("{} {}\n", entry.kind, entry.resource_name));
         match entry.change {
@@ -84,10 +97,24 @@ mod tests {
                     new_value: Some("Standard_D8s_v5".into()),
                 }],
             }],
+            incomplete_kinds: Vec::new(),
         };
         let renderer = DiffRenderer;
         let rendered = renderer.render(OutputFormat::Human, &diff).unwrap();
         assert!(rendered.contains("- Standard_D4s_v5"));
         assert!(rendered.contains("+ Standard_D8s_v5"));
+    }
+
+    #[test]
+    fn incomplete_kinds_are_surfaced_even_with_no_drift() {
+        let diff = DiffResult {
+            entries: Vec::new(),
+            incomplete_kinds: vec!["managed_identity".to_string()],
+        };
+        let renderer = DiffRenderer;
+        let rendered = renderer.render(OutputFormat::Human, &diff).unwrap();
+        assert!(rendered.contains("managed_identity"));
+        assert!(rendered.contains("not fully readable"));
+        assert!(rendered.contains("No drift detected"));
     }
 }

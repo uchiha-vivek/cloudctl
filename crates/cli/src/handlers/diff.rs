@@ -12,7 +12,7 @@ pub async fn run(
     snapshot_file: PathBuf,
     resource_group_override: Option<String>,
     config: &Config,
-) -> CloudctlResult<()> {
+) -> CloudctlResult<bool> {
     let previous = FileSnapshotRepository.load(&snapshot_file)?;
 
     let subscription_id = config
@@ -24,11 +24,22 @@ pub async fn run(
 
     let provider = cloudctl_providers::create_provider("azure")?;
     let scope = DiscoveryScope::resource_group(subscription_id, resource_group);
-    let current = cloudctl_inventory::discover_inventory(provider.as_ref(), &scope).await?;
+    let discovery = cloudctl_inventory::discover_inventory(provider.as_ref(), &scope).await?;
+    let partial = crate::handlers::report_partial(&discovery, config.strict)?;
 
-    let diff = cloudctl_diff::diff_resources(&previous.resources, &current);
+    // Union both sides: a kind missing from the *stored* snapshot because
+    // that run was partial would otherwise diff as spurious additions once
+    // the permission is granted, just as an incomplete live scan would diff
+    // as spurious deletions.
+    let mut incomplete_kinds = previous.metadata.incomplete_kinds.clone();
+    incomplete_kinds.extend(discovery.incomplete_kinds());
+    incomplete_kinds.sort();
+    incomplete_kinds.dedup();
+
+    let diff =
+        cloudctl_diff::diff_resources(&previous.resources, &discovery.resources, &incomplete_kinds);
     let rendered = DiffRenderer.render(config.output_format, &diff)?;
     println!("{rendered}");
 
-    Ok(())
+    Ok(partial)
 }

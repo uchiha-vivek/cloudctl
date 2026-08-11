@@ -103,15 +103,193 @@ mod tests {
         }
 
         let provider = AzureProvider::with_client(client_for(&server));
-        let resources = provider.discover(&scope()).await.unwrap();
+        let discovery = provider.discover(&scope()).await.unwrap();
 
-        assert_eq!(resources.len(), 1);
-        let cloudctl_models::Resource::VirtualMachine(vm) = &resources[0] else {
+        assert!(!discovery.is_partial());
+        assert_eq!(discovery.resources.len(), 1);
+        let cloudctl_models::Resource::VirtualMachine(vm) = &discovery.resources[0] else {
             panic!("expected a virtual machine");
         };
         assert_eq!(vm.vm_size, "Standard_D4s_v5");
-        assert_eq!(vm.extensions.len(), 1);
-        assert_eq!(vm.extensions[0].name, "CustomScript");
+        let extensions = vm.extensions.as_ref().expect("extensions were readable");
+        assert_eq!(extensions.len(), 1);
+        assert_eq!(extensions[0].name, "CustomScript");
+    }
+
+    /// Mounts an empty 200 for every namespace except those in `except`.
+    async fn mount_empty_namespaces(server: &MockServer, except: &[&str]) {
+        for pattern in [
+            r".*/virtualMachines$",
+            r".*/disks$",
+            r".*/networkInterfaces$",
+            r".*/publicIPAddresses$",
+            r".*/networkSecurityGroups$",
+            r".*/virtualNetworks$",
+            r".*/userAssignedIdentities$",
+        ] {
+            if except.contains(&pattern) {
+                continue;
+            }
+            Mock::given(method("GET"))
+                .and(path_regex(pattern))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": []})))
+                .mount(server)
+                .await;
+        }
+    }
+
+    /// The regression this whole change exists for: one namespace returning
+    /// 403 used to abort the run and yield zero resources.
+    #[tokio::test]
+    async fn one_forbidden_namespace_does_not_kill_the_run() {
+        let server = MockServer::start().await;
+        mount_empty_namespaces(&server, &[r".*/userAssignedIdentities$", r".*/disks$"]).await;
+
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/disks$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "value": [{
+                    "id": "/subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Compute/disks/disk-1",
+                    "name": "disk-1",
+                    "location": "eastus",
+                    "tags": {},
+                    "sku": {"name": "Premium_LRS"},
+                    "properties": {"diskSizeGB": 128}
+                }]
+            })))
+            .mount(&server)
+            .await;
+
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/userAssignedIdentities$"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+
+        let provider = AzureProvider::with_client(client_for(&server));
+        let discovery = provider.discover(&scope()).await.unwrap();
+
+        assert_eq!(
+            discovery.resources.len(),
+            1,
+            "the readable namespaces must still return their resources"
+        );
+        assert!(discovery.is_partial());
+        assert_eq!(discovery.failures.len(), 1);
+        assert_eq!(discovery.incomplete_kinds(), vec!["managed_identity"]);
+    }
+
+    #[tokio::test]
+    async fn every_namespace_failing_is_a_hard_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+
+        let provider = AzureProvider::with_client(client_for(&server));
+        let result = provider.discover(&scope()).await;
+
+        assert!(
+            result.is_err(),
+            "zero resources plus total failure is not a partial success"
+        );
+    }
+
+    /// A VNet listing backs both `virtual_network` and `subnet`, since
+    /// subnets are nested in its payload.
+    #[tokio::test]
+    async fn vnet_failure_marks_both_vnet_and_subnet_incomplete() {
+        let server = MockServer::start().await;
+        mount_empty_namespaces(&server, &[r".*/virtualNetworks$"]).await;
+
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/virtualNetworks$"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+
+        let provider = AzureProvider::with_client(client_for(&server));
+        let discovery = provider.discover(&scope()).await.unwrap();
+
+        assert_eq!(
+            discovery.incomplete_kinds(),
+            vec!["subnet", "virtual_network"]
+        );
+    }
+
+    #[tokio::test]
+    async fn vm_deleted_mid_scan_is_omitted() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/virtualMachines$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "value": [
+                    {
+                        "id": "/subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-gone",
+                        "name": "vm-gone",
+                        "location": "eastus",
+                        "tags": {},
+                        "properties": {}
+                    }
+                ]
+            })))
+            .mount(&server)
+            .await;
+
+        // The VM was deleted between the list call and this one.
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/extensions$"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+
+        let client = client_for(&server);
+        let vms = crate::resources::discover_virtual_machines(&client, &scope())
+            .await
+            .unwrap();
+
+        assert!(vms.is_empty(), "a VM that no longer exists must be omitted");
+    }
+
+    #[tokio::test]
+    async fn vm_with_unreadable_extensions_is_kept_with_unknown_extensions() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/virtualMachines$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "value": [{
+                    "id": "/subscriptions/sub-1/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/vm-1",
+                    "name": "vm-1",
+                    "location": "eastus",
+                    "tags": {},
+                    "properties": {"hardwareProfile": {"vmSize": "Standard_D4s_v5"}}
+                }]
+            })))
+            .mount(&server)
+            .await;
+
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/extensions$"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+
+        let client = client_for(&server);
+        let vms = crate::resources::discover_virtual_machines(&client, &scope())
+            .await
+            .unwrap();
+
+        assert_eq!(vms.len(), 1, "the VM itself was readable and must be kept");
+        let cloudctl_models::Resource::VirtualMachine(vm) = &vms[0] else {
+            panic!("expected a virtual machine");
+        };
+        assert!(
+            vm.extensions.is_none(),
+            "unreadable extensions must stay unknown, not become an empty list"
+        );
     }
 
     #[tokio::test]

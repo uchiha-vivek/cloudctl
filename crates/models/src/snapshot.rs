@@ -7,7 +7,7 @@ use crate::resource::Resource;
 
 /// Version of the snapshot file format itself (not the `cloudctl` binary).
 /// Bump this when [`Snapshot`]'s shape changes in a backwards-incompatible way.
-pub const SNAPSHOT_FORMAT_VERSION: u32 = 1;
+pub const SNAPSHOT_FORMAT_VERSION: u32 = 2;
 
 /// Metadata describing when and how a snapshot was generated.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,6 +24,10 @@ pub struct SnapshotMetadata {
     pub generated_at: DateTime<Utc>,
     /// `cloudctl` version that produced this snapshot.
     pub tool_version: String,
+    /// Resource kinds discovery cannoy fully emureate
+    /// For eg `["managed_identity"]`.Empty = complete scan
+    #[serde(default)]
+    pub incomplete_kinds: Vec<String>,
 }
 
 /// A point-in-time capture of every discovered resource in a scope.
@@ -65,7 +69,7 @@ mod tests {
             os_type: "Linux".to_string(),
             network_interface_ids: vec![],
             managed_identity_ids: vec![],
-            extensions: vec![],
+            extensions: None,
         })
     }
 
@@ -77,6 +81,7 @@ mod tests {
             resource_group: "rg-prod".to_string(),
             generated_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
             tool_version: "0.1.0".to_string(),
+            incomplete_kinds: Vec::new(),
         }
     }
 

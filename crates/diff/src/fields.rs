@@ -100,18 +100,23 @@ pub fn diff_resource(old: &Resource, new: &Resource) -> Option<Vec<FieldChange>>
                 &o.managed_identity_ids,
                 &n.managed_identity_ids,
             );
-            let old_ext: BTreeSet<&String> = o.extensions.iter().map(|e| &e.name).collect();
-            let new_ext: BTreeSet<&String> = n.extensions.iter().map(|e| &e.name).collect();
-            if old_ext != new_ext {
-                let join = |set: &BTreeSet<&String>| {
-                    set.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
-                };
-                push(
-                    &mut changes,
-                    "extensions",
-                    Some(join(&old_ext)),
-                    Some(join(&new_ext)),
-                );
+            // Only comparable when both sides are known. `None` means the
+            // extensions endpoint was unreadable, and treating that as an
+            // empty list would report every extension as removed.
+            if let (Some(old_exts), Some(new_exts)) = (&o.extensions, &n.extensions) {
+                let old_ext: BTreeSet<&String> = old_exts.iter().map(|e| &e.name).collect();
+                let new_ext: BTreeSet<&String> = new_exts.iter().map(|e| &e.name).collect();
+                if old_ext != new_ext {
+                    let join = |set: &BTreeSet<&String>| {
+                        set.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
+                    };
+                    push(
+                        &mut changes,
+                        "extensions",
+                        Some(join(&old_ext)),
+                        Some(join(&new_ext)),
+                    );
+                }
             }
         }
         (Resource::ManagedDisk(o), Resource::ManagedDisk(n)) => {
