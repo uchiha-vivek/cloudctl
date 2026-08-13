@@ -1,0 +1,41 @@
+# Template for the Homebrew formula published to the cloudctl tap.
+# The release workflow substitutes the at-sign-delimited placeholders below with
+# the real version and the checksums of the four archives Homebrew consumes, then
+# commits the result to the tap repository. Edit this file, not the tap copy —
+# the tap is overwritten on every release.
+class Cloudctl < Formula
+  desc "Unified CLI for cloud infrastructure discovery, snapshots, and drift detection"
+  homepage "https://github.com/uchiha-vivek/cloudctl"
+  version "@VERSION@"
+  license "Apache-2.0"
+
+  on_macos do
+    on_intel do
+      url "https://github.com/uchiha-vivek/cloudctl/releases/download/v@VERSION@/cloudctl-v@VERSION@-x86_64-apple-darwin.tar.gz"
+      sha256 "@SHA_DARWIN_X86_64@"
+    end
+    on_arm do
+      url "https://github.com/uchiha-vivek/cloudctl/releases/download/v@VERSION@/cloudctl-v@VERSION@-aarch64-apple-darwin.tar.gz"
+      sha256 "@SHA_DARWIN_AARCH64@"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/uchiha-vivek/cloudctl/releases/download/v@VERSION@/cloudctl-v@VERSION@-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "@SHA_LINUX_X86_64@"
+    end
+    on_arm do
+      url "https://github.com/uchiha-vivek/cloudctl/releases/download/v@VERSION@/cloudctl-v@VERSION@-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "@SHA_LINUX_AARCH64@"
+    end
+  end
+
+  def install
+    bin.install "cloudctl"
+  end
+
+  test do
+    assert_match "cloudctl #{version}", shell_output("#{bin}/cloudctl version")
+  end
+end

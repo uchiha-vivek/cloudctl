@@ -31,8 +31,15 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
   test:
-    name: cargo test
-    runs-on: ubuntu-latest
+    # cloudctl ships binaries for all three desktop platforms, so every one of
+    # them has to be green before a tag is cut — a release-day matrix is the
+    # wrong place to discover that the code has never been built on macOS.
+    name: cargo test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -40,6 +47,17 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - run: cargo nextest run --workspace
       - run: cargo test --doc --workspace
+
+  msrv:
+    # rust-version in Cargo.toml is a promise `cargo install` enforces: users
+    # on exactly 1.78 must be able to build. Nothing verified that before.
+    name: cargo check (MSRV 1.78)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.78
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets
 
   deny:
     name: cargo deny

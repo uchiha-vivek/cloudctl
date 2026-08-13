@@ -1,0 +1,418 @@
+name: Release
+
+# Cutting a release is a tag push: `git tag v0.1.0 && git push origin v0.1.0`.
+# workflow_dispatch is there for dry runs — it builds and uploads artifacts to
+# the workflow run but never creates or touches a GitHub Release, so the
+# packaging can be exercised without burning a version number.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      dry_run_ref:
+        description: "Ref to build for a packaging dry run (no Release is created)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN_NAME: cloudctl
+
+jobs:
+  # Fail before spending ~20 minutes of matrix build time if the tag and the
+  # workspace version disagree. A v0.2.0 tag on a tree that still says 0.1.0
+  # produces archives whose names lie about their contents.
+  verify:
+    name: verify tag matches Cargo.toml
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      is_release: ${{ steps.v.outputs.is_release }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
+
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$manifest" ]; then
+              echo "::error::tag v$tag does not match workspace.package.version $manifest in Cargo.toml"
+              exit 1
+            fi
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            # Anything with a suffix (v1.0.0-rc.1) ships as a GitHub prerelease
+            # so it does not become the "latest" download for everyone.
+            case "$tag" in
+              *-*) echo "prerelease=true"  >> "$GITHUB_OUTPUT" ;;
+              *)   echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+            esac
+            echo "version=$tag" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "version=$manifest" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: ${{ matrix.target }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux ships as musl rather than glibc on purpose: a glibc binary
+          # built on ubuntu-latest carries a floor of that runner's glibc and
+          # refuses to start on older distros. musl links statically, so one
+          # artifact runs on any Linux of the same architecture. This is only
+          # viable because the dependency tree is OpenSSL-free (rustls + ring).
+          #
+          # `smoke` marks targets the runner can execute natively. The ARM
+          # targets are cross-compiled from x64 hosts, so their binaries cannot
+          # be run here; emulating them under qemu would make a release hinge on
+          # qemu behaving, which is a worse trade than not smoke-testing them.
+          # CI already runs the full test suite on all three OSes before a tag.
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            cross: true
+            smoke: true # static musl x64 binary runs directly on the x64 runner
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-latest
+            cross: true
+            smoke: false
+
+          # macos-13 is the last Intel runner; macos-latest is Apple Silicon.
+          # Both build natively, so both can be executed.
+          - target: x86_64-apple-darwin
+            os: macos-13
+            cross: false
+            smoke: true
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            cross: false
+            smoke: true
+
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            cross: false
+            smoke: true
+          - target: aarch64-pc-windows-msvc
+            os: windows-latest
+            cross: false
+            smoke: false
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.dry_run_ref || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install cross
+        if: matrix.cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cross build --release --locked -p cloudctl-cli --target ${{ matrix.target }}
+          else
+            cargo build --release --locked -p cloudctl-cli --target ${{ matrix.target }}
+          fi
+
+      # An archive containing a binary that cannot execute is worse than a
+      # failed build, because it fails on the user's machine instead of here.
+      - name: Smoke test
+        if: matrix.smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/${{ matrix.target }}/release/${BIN_NAME}"
+          if [ "${{ runner.os }}" = "Windows" ]; then bin="$bin.exe"; fi
+          "$bin" version
+          "$bin" --help >/dev/null
+
+      - name: Package
+        id: pkg
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.verify.outputs.version }}"
+          stage="${BIN_NAME}-v${version}-${{ matrix.target }}"
+          mkdir -p "dist/$stage"
+
+          src="target/${{ matrix.target }}/release/${BIN_NAME}"
+          if [ "${{ runner.os }}" = "Windows" ]; then src="$src.exe"; fi
+          cp "$src" "dist/$stage/"
+          cp README.md LICENSE NOTICE CHANGELOG.md "dist/$stage/"
+
+          cd dist
+          # zip on Windows, tar.gz elsewhere — matching what each platform's
+          # users can extract without installing anything.
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            asset="$stage.zip"
+            7z a -tzip "$asset" "$stage" >/dev/null
+          else
+            asset="$stage.tar.gz"
+            tar czf "$asset" "$stage"
+          fi
+
+          # shasum is present on macOS where sha256sum is not.
+          if command -v sha256sum >/dev/null; then
+            sha256sum "$asset" > "$asset.sha256"
+          else
+            shasum -a 256 "$asset" > "$asset.sha256"
+          fi
+
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.asset }}
+          path: |
+            dist/${{ steps.pkg.outputs.asset }}
+            dist/${{ steps.pkg.outputs.asset }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: publish GitHub Release
+    needs: [verify, build]
+    if: needs.verify.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      # One SHA256SUMS covering every platform is what users actually verify
+      # against; the per-asset .sha256 files are folded into it and dropped.
+      - name: Collect checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          cat *.sha256 | sed 's|dist/||' | sort -k2 > SHA256SUMS
+          rm -f *.sha256
+          echo "--- assets ---"
+          ls -1
+          echo "--- SHA256SUMS ---"
+          cat SHA256SUMS
+
+      - name: Assemble release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.verify.outputs.version }}"
+          notes=".github/releases/v${version}.md"
+          if [ -f "$notes" ]; then
+            cp "$notes" NOTES.md
+          else
+            # No hand-written notes for this tag: fall back to the changelog
+            # section, so a release is never published with an empty body.
+            echo "## What's changed" > NOTES.md
+            awk "/^## \[${version}\]/{f=1;next} /^## \[/{f=0} f" CHANGELOG.md >> NOTES.md
+          fi
+          # Footer lives in its own file so the install instructions can be
+          # edited without touching this workflow.
+          sed "s/vX\.Y\.Z/v${version}/g" .github/releases/_install-footer.md >> NOTES.md
+          cat NOTES.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: cloudctl v${{ needs.verify.outputs.version }}
+          body_path: NOTES.md
+          prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
+
+  # Homebrew is opt-in: it needs a tap repository (uchiha-vivek/homebrew-cloudctl)
+  # and a HOMEBREW_TAP_TOKEN secret with write access to it. Until both exist the
+  # job no-ops rather than failing the release.
+  homebrew:
+    name: update Homebrew tap
+    needs: [verify, release]
+    if: needs.verify.outputs.is_release == 'true' && needs.verify.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Render formula
+        id: render
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TAP_TOKEN:-}" ]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set - skipping Homebrew tap update."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version="${{ needs.verify.outputs.version }}"
+          base="https://github.com/${{ github.repository }}/releases/download/v${version}"
+
+          # Pull checksums straight from the published SHA256SUMS so the formula
+          # can never disagree with the assets users actually download.
+          curl -fsSL "${base}/SHA256SUMS" -o SHA256SUMS
+          sum_for() {
+            grep -E "[ *]cloudctl-v${version}-$1\.tar\.gz$" SHA256SUMS | awk '{print $1}' | head -n1
+          }
+
+          cp .github/homebrew/cloudctl.rb.template cloudctl.rb
+          sed -i "s/@VERSION@/${version}/g" cloudctl.rb
+          for pair in \
+            "DARWIN_X86_64:x86_64-apple-darwin" \
+            "DARWIN_AARCH64:aarch64-apple-darwin" \
+            "LINUX_X86_64:x86_64-unknown-linux-musl" \
+            "LINUX_AARCH64:aarch64-unknown-linux-musl"
+          do
+            key="${pair%%:*}"; target="${pair#*:}"
+            sum="$(sum_for "$target")"
+            if [ -z "$sum" ]; then
+              echo "::error::no checksum for $target in SHA256SUMS"
+              exit 1
+            fi
+            sed -i "s/@SHA_${key}@/${sum}/" cloudctl.rb
+          done
+
+          # A leftover placeholder means the template gained a field the loop
+          # above does not fill; shipping that would break `brew install`.
+          if grep -q '@[A-Z_]*@' cloudctl.rb; then
+            echo "::error::unsubstituted placeholders remain in the formula"
+            grep -n '@[A-Z_]*@' cloudctl.rb
+            exit 1
+          fi
+          cat cloudctl.rb
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Push to tap
+        if: steps.render.outputs.skip == 'false'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.verify.outputs.version }}"
+          git clone --depth 1 \
+            "https://x-access-token:${TAP_TOKEN}@github.com/${{ github.repository_owner }}/homebrew-cloudctl.git" tap
+          mkdir -p tap/Formula
+          cp cloudctl.rb tap/Formula/cloudctl.rb
+          cd tap
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/cloudctl.rb
+          if git diff --staged --quiet; then
+            echo "Formula already up to date."
+          else
+            git commit -m "cloudctl ${version}"
+            git push
+          fi
+
+  # Winget is opt-in: it needs WINGET_TOKEN, a classic PAT with `public_repo`
+  # scope on a fork of microsoft/winget-pkgs, which is where the action opens
+  # its pull request.
+  winget:
+    name: submit to Winget
+    needs: [verify, release]
+    if: needs.verify.outputs.is_release == 'true' && needs.verify.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check token
+        id: gate
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "${WINGET_TOKEN:-}" ]; then
+            echo "::notice::WINGET_TOKEN is not set - skipping Winget submission."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Submit manifest
+        if: steps.gate.outputs.skip == 'false'
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: uchiha-vivek.cloudctl
+          version: ${{ needs.verify.outputs.version }}
+          installers-regex: '-pc-windows-msvc\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}
+
+  # Publishing to crates.io is opt-in: it only runs once CARGO_REGISTRY_TOKEN
+  # exists as a repository secret, so tag pushes keep working until then. The
+  # 14 crates must go up in dependency order — a crate cannot be published
+  # before everything it depends on is already on the registry.
+  crates-io:
+    name: publish to crates.io
+    needs: [verify, release]
+    if: needs.verify.outputs.is_release == 'true' && needs.verify.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::notice::CARGO_REGISTRY_TOKEN is not set — skipping crates.io publish."
+            exit 0
+          fi
+          # cloudctl-testing is publish = false and is intentionally absent.
+          for crate in \
+            cloudctl-errors \
+            cloudctl-models \
+            cloudctl-core \
+            cloudctl-logging \
+            cloudctl-config \
+            cloudctl-output \
+            cloudctl-auth \
+            cloudctl-provider-azure \
+            cloudctl-providers \
+            cloudctl-snapshot \
+            cloudctl-inventory \
+            cloudctl-diff \
+            cloudctl-graph \
+            cloudctl-cli
+          do
+            echo "::group::publish $crate"
+            # Re-running a partially failed release must not abort on crates
+            # that already made it to the registry.
+            if cargo publish -p "$crate" --locked; then
+              echo "$crate published"
+            else
+              echo "::warning::$crate failed to publish (already on the registry?) — continuing"
+            fi
+            # The index needs a moment before the next crate can resolve it.
+            sleep 30
+            echo "::endgroup::"
+          done

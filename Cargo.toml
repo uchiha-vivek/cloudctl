@@ -27,20 +27,26 @@ repository = "https://github.com/uchiha-vivek/cloudctl"
 rust-version = "1.78"
 
 [workspace.dependencies]
-# internal crates
-cloudctl-core = { path = "crates/core" }
-cloudctl-models = { path = "crates/models" }
-cloudctl-snapshot = { path = "crates/snapshot" }
-cloudctl-inventory = { path = "crates/inventory" }
-cloudctl-graph = { path = "crates/graph" }
-cloudctl-diff = { path = "crates/diff" }
-cloudctl-providers = { path = "crates/providers" }
-cloudctl-provider-azure = { path = "crates/provider-azure" }
-cloudctl-auth = { path = "crates/auth" }
-cloudctl-output = { path = "crates/output" }
-cloudctl-config = { path = "crates/config" }
-cloudctl-errors = { path = "crates/errors" }
-cloudctl-logging = { path = "crates/logging" }
+# Internal crates. The `version` alongside `path` is what makes these
+# publishable: `cargo publish` rejects a path dependency with no version,
+# because the registry copy has no path to resolve. Local builds still use the
+# path; the version is what the published manifest points at. These must be
+# bumped in lockstep with workspace.package.version above — the release
+# workflow refuses to build when a tag disagrees with that version.
+cloudctl-core = { path = "crates/core", version = "0.1.0" }
+cloudctl-models = { path = "crates/models", version = "0.1.0" }
+cloudctl-snapshot = { path = "crates/snapshot", version = "0.1.0" }
+cloudctl-inventory = { path = "crates/inventory", version = "0.1.0" }
+cloudctl-graph = { path = "crates/graph", version = "0.1.0" }
+cloudctl-diff = { path = "crates/diff", version = "0.1.0" }
+cloudctl-providers = { path = "crates/providers", version = "0.1.0" }
+cloudctl-provider-azure = { path = "crates/provider-azure", version = "0.1.0" }
+cloudctl-auth = { path = "crates/auth", version = "0.1.0" }
+cloudctl-output = { path = "crates/output", version = "0.1.0" }
+cloudctl-config = { path = "crates/config", version = "0.1.0" }
+cloudctl-errors = { path = "crates/errors", version = "0.1.0" }
+cloudctl-logging = { path = "crates/logging", version = "0.1.0" }
+# publish = false and currently unused by any crate, so it needs no version.
 cloudctl-testing = { path = "crates/testing" }
 
 # external
@@ -54,8 +60,22 @@ thiserror = "1.0"
 anyhow = "1.0"
 tokio = { version = "1.38", features = ["rt-multi-thread", "macros", "time"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-azure_identity = "0.20"
-azure_core = "0.20"
+# azure_identity's default features pull in `enable_reqwest`, which turns on
+# `reqwest/default-tls` -> native-tls -> OpenSSL. Cargo unifies features across
+# the graph, so that silently overrode the rustls-only reqwest above and made
+# every Linux build link libssl. Opting out of defaults and selecting the rustls
+# variants keeps the dependency tree OpenSSL-free, which is what lets the
+# release workflow produce statically linked musl binaries. `development` and
+# `old_azure_cli` are the other two default features, kept as-is: dropping
+# old_azure_cli would break `az login` credential discovery.
+azure_identity = { version = "0.20", default-features = false, features = [
+    "development",
+    "enable_reqwest_rustls",
+    "old_azure_cli",
+] }
+azure_core = { version = "0.20", default-features = false, features = [
+    "enable_reqwest_rustls",
+] }
 petgraph = "0.6"
 indicatif = "0.17"
 comfy-table = "7.1"

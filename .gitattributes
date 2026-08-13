@@ -1,0 +1,9 @@
+# Normalize to LF in the repository and on checkout. Snapshot YAML and the
+# test fixtures are compared as text, so a CRLF checkout on Windows would
+# otherwise make identical content diff as changed.
+* text=auto eol=lf
+
+# Binary/verbatim files that must never be line-ending normalized.
+*.png binary
+*.jpg binary
+*.ico binary
