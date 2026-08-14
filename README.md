@@ -8,6 +8,20 @@ Initially focused on Azure, cloudctl is designed with a provider-based architect
 
 Docs: [architecture](docs/architecture.md) · [commands](docs/commands.md) · [providers](docs/providers.md) · [snapshot format](docs/snapshot-format.md) · [testing](docs/testing.md) · [roadmap](docs/roadmap.md) · [contributing](docs/contributing.md)
 
+## USAGE
+
+1. Drift detection without adopting IaC. Works on infra that already exists, however it was created. No
+  migration, no state file, no buy-in from the whole org.
+2. Snapshots are git-native. Commit them, diff them in code review, gate deploys on them. Infra change review
+  becomes the workflow engineers already have for code.
+3. Incident triage in seconds. "What changed in prod between the last good deploy and now?" is one diff
+  command instead of an hour in Activity Logs.
+4. Audit and compliance evidence for free. A timestamped, deterministic record of environment state is exactly
+  what SOC2/ISO reviewers ask for, generated as a byproduct of normal use.
+5. Single static binary, Rust, read-only. No agent, no daemon, no write permissions, no data leaving the
+  customer's network. That kills the security review that stalls most infra tooling sales and it drops into
+  CI/cron trivially.
+
 ## Install
 
 Prebuilt binaries are published for Linux, macOS, and Windows on every release.
