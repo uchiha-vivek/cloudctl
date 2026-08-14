@@ -8,8 +8,6 @@ Initially focused on Azure, cloudctl is designed with a provider-based architect
 
 Docs: [architecture](docs/architecture.md) · [commands](docs/commands.md) · [providers](docs/providers.md) · [snapshot format](docs/snapshot-format.md) · [testing](docs/testing.md) · [roadmap](docs/roadmap.md) · [contributing](docs/contributing.md)
 
-
-
 ## USAGE
 
 1. Drift detection without adopting IaC. Works on infra that already exists, however it was created. No
@@ -24,12 +22,43 @@ Docs: [architecture](docs/architecture.md) · [commands](docs/commands.md) · [p
   customer's network. That kills the security review that stalls most infra tooling sales and it drops into
   CI/cron trivially.
 
+## Install
 
+Prebuilt binaries are published for Linux, macOS, and Windows on every release.
+No Rust toolchain required.
 
+**Linux / macOS**
 
+```bash
+curl -fsSL https://raw.githubusercontent.com/uchiha-vivek/cloudctl/main/install.sh | sh
+```
 
+**Windows (PowerShell)**
 
-## Run it
+```powershell
+irm https://raw.githubusercontent.com/uchiha-vivek/cloudctl/main/install.ps1 | iex
+```
+
+Both scripts detect your platform, verify the download against the release
+`SHA256SUMS`, and install `cloudctl` onto your `PATH`. Override the target with
+`CLOUDCTL_VERSION` and `CLOUDCTL_INSTALL_DIR`.
+
+**From crates.io**
+
+```bash
+cargo install cloudctl-cli
+```
+
+Or download an archive directly from the
+[releases page](https://github.com/uchiha-vivek/cloudctl/releases):
+
+| Platform | Asset |
+|---|---|
+| Linux x86_64 / ARM64 | `*-unknown-linux-musl.tar.gz` (static, runs on any distro) |
+| macOS Intel / Apple Silicon | `*-apple-darwin.tar.gz` |
+| Windows x64 / ARM64 | `*-pc-windows-msvc.zip` |
+
+## Build from source
 
 Requires Rust 1.78+ and, for real discovery, an authenticated Azure identity
 (`az login`, or `AZURE_CLIENT_ID`/`AZURE_CLIENT_SECRET`/`AZURE_TENANT_ID` env vars).

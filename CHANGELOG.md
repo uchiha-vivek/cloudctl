@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Release workflow (`.github/workflows/release.yml`): tag-triggered
+  cross-platform builds producing signed-by-checksum archives for
+  `x86_64`/`aarch64` on Linux (static musl), macOS, and Windows, published to a
+  GitHub Release together with a combined `SHA256SUMS`.
+- `install.sh` and `install.ps1` one-line installers that detect the host
+  platform, verify the download against `SHA256SUMS`, and place `cloudctl` on
+  the user's `PATH`.
+- Opt-in crates.io publishing of all 14 crates in dependency order, activated by
+  setting the `CARGO_REGISTRY_TOKEN` repository secret.
+
+### Changed
+
+- `azure_identity`/`azure_core` now opt out of default features and select the
+  rustls variants. Their defaults enabled `reqwest/default-tls`, which Cargo
+  feature unification applied to the whole graph, silently linking OpenSSL into
+  every Linux build despite the workspace requesting `rustls-tls`. The
+  dependency tree is now OpenSSL-free, which is what makes statically linked
+  musl release binaries possible.
+- `Dockerfile` no longer installs `pkg-config`/`libssl-dev`, which the above
+  made unnecessary.
+
 ## [0.1.0] - 2026-08-07
 
 ### Added

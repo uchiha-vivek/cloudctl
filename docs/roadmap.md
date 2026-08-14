@@ -17,6 +17,13 @@
       coverage is in progress.
 - [ ] `cargo-deny`/`cargo-audit`/coverage wired into CI (workflow exists;
       tightening thresholds is ongoing)
+- [x] Release pipeline: tag-triggered cross-platform binaries (Linux
+      x86_64/ARM64 static musl, macOS Intel/Apple Silicon, Windows
+      x64/ARM64) with checksums, plus `install.sh`/`install.ps1`
+- [ ] Enable the opt-in distribution channels by adding their secrets:
+      crates.io (`CARGO_REGISTRY_TOKEN`), Homebrew (`HOMEBREW_TAP_TOKEN`
+      plus a tap repo), Winget (`WINGET_TOKEN` plus a `winget-pkgs` fork) —
+      see [contributing.md](contributing.md#cutting-a-release)
 
 ## Phase 2 — Multi-cloud
 
